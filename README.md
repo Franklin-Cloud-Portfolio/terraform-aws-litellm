@@ -1,6 +1,6 @@
 # LiteLLM on AWS
 
-A Terraform design exercise for a private LiteLLM gateway behind an HTTPS load balancer. The root directory is a test harness with no deployed stack. Only the network module is implemented so far.
+A Terraform design exercise for a private LiteLLM gateway behind an HTTPS load balancer. The root directory is a test harness with no deployed stack. The network and security modules are tested independently.
 
 ## Network layout
 
@@ -30,12 +30,29 @@ terraform validate
 terraform test
 ```
 
-Five tests cover zone distribution, custom addressing, duplicate zones, invalid network boundaries and route table associations. Mock tests cannot verify live reachability or AWS service availability.
+Network tests cover zone distribution, custom addressing, duplicate zones, invalid network boundaries and route table associations. Mock tests cannot verify live reachability or AWS service availability.
 
 ## Next design decisions
 
-- **Application** — Define an HTTPS ALB, private ECS Fargate tasks, a digest-pinned LiteLLM image and least-privilege security groups.
+- **Application** — Define an HTTPS ALB, private ECS Fargate tasks, a digest-pinned LiteLLM image and connect the existing security groups.
 - **Egress** — Decide between private endpoints for supported AWS services and controlled outbound access for external model APIs. The app tier currently has no internet egress.
 - **Data** — Add encrypted PostgreSQL and Redis, Secrets Manager references and operational logging.
 
 The workflow has read-only repository permissions and no deployment step. Running the network module independently against AWS would require separate review and may incur charges.
+
+## Security boundaries
+
+The security module takes a VPC ID, one approved IPv4 client range and the full ARN of a gateway secret. It exports group IDs and role ARNs for later integration.
+
+| Initiator | Destination | TCP port |
+| --- | --- | --- |
+| Approved client CIDR | Load balancer | 443 |
+| Load balancer | LiteLLM task | 4000 |
+| LiteLLM task | PostgreSQL | 5432 |
+| LiteLLM task | Redis | 6379 |
+
+Internal connections use paired outbound and inbound security group references. Return traffic is stateful. The module rejects a /0 client range. Review the size of any narrower range before use.
+
+The ECS execution role can read one secret for startup injection. The task role has no permissions assigned. Trust assumes ECS and the secret share an AWS account and region in the commercial partition. Tests use fictional identifiers and never read secret values.
+
+This design still needs outbound connectivity for startup and model calls, plus permissions for image pulls and logging as appropriate. Customer-managed encryption keys would require scoped KMS permissions. The tests check Terraform plans only.
