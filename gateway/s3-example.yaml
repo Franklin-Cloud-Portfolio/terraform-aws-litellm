@@ -1,0 +1,7 @@
+# Future replacement for the litellm_settings block. Synthetic traffic only.
+litellm_settings:
+  success_callback: ["s3"]
+  s3_callback_params:
+    s3_bucket_name: os.environ/S3_BUCKET_NAME
+    s3_region_name: os.environ/AWS_REGION
+  turn_off_message_logging: false
