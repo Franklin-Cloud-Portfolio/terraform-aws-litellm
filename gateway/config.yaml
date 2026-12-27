@@ -1,0 +1,23 @@
+model_list:
+  - model_name: bedrock
+    litellm_params:
+      model: os.environ/BEDROCK_MODEL
+      aws_region_name: os.environ/AWS_REGION
+  - model_name: vertex
+    litellm_params:
+      model: os.environ/VERTEX_MODEL
+      vertex_project: os.environ/VERTEX_PROJECT
+      vertex_location: os.environ/VERTEX_LOCATION
+  - model_name: azure
+    litellm_params:
+      model: os.environ/AZURE_MODEL
+      api_base: os.environ/AZURE_API_BASE
+      api_version: os.environ/AZURE_API_VERSION
+      api_key: os.environ/AZURE_API_KEY
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+
+litellm_settings:
+  # Keep full request and response content out of the default demo logs.
+  turn_off_message_logging: true

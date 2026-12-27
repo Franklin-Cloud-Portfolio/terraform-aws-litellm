@@ -88,3 +88,5 @@ resource "aws_iam_role_policy" "inject" {
 
 output "group_ids" { value = { for k, g in aws_security_group.tier : k => g.id } }
 output "role_arns" { value = { for k, r in aws_iam_role.ecs : k => r.arn } }
+
+output "role_names" { value = { for k, r in aws_iam_role.ecs : k => r.name } }

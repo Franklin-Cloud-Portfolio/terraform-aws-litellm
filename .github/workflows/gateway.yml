@@ -1,0 +1,26 @@
+name: Verify and build LiteLLM locally
+on: workflow_dispatch
+permissions:
+  contents: read
+  packages: read
+jobs:
+  gate:
+    uses: Franklin-Cloud-Portfolio/container-image-security-gate/.github/workflows/image-gate.yml@a43b04010f005bc5c11cb84b68a6a15fe0e14b74
+    with:
+      dockerfile: gateway/Dockerfile.base
+  build:
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Consume the approved digest without pushing an image
+        env:
+          IMAGES: ${{ needs.gate.outputs.images }}
+        run: |
+          set -euo pipefail
+          base=$(jq -er 'select(length == 1) | .["ghcr.io/berriai/litellm:main-stable"] | strings' <<< "$IMAGES")
+          [[ "$base" =~ ^ghcr\.io/berriai/litellm@sha256:[0-9a-f]{64}$ ]] || exit 1
+          docker build --build-arg BASE_IMAGE="$base" -t gateway:local gateway
