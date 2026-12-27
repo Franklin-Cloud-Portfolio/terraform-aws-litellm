@@ -1,6 +1,6 @@
 # LiteLLM on AWS
 
-A Terraform design exercise for a private LiteLLM gateway behind an HTTPS load balancer. The root directory is a test harness with no deployed stack. The network and security modules are tested independently.
+A Terraform design exercise for a private LiteLLM gateway behind an HTTPS load balancer. The root directory is a test harness with no deployed stack. The network, security and load balancer modules are tested independently.
 
 ## Network layout
 
@@ -34,7 +34,7 @@ Network tests cover zone distribution, custom addressing, duplicate zones, inval
 
 ## Next design decisions
 
-- **Application** — Define an HTTPS ALB, private ECS Fargate tasks, a digest-pinned LiteLLM image and connect the existing security groups.
+- **Application** — Connect private ECS Fargate tasks to the ALB using a digest-pinned LiteLLM image and the ECS security group.
 - **Egress** — Decide between private endpoints for supported AWS services and controlled outbound access for external model APIs. The app tier currently has no internet egress.
 - **Data** — Add encrypted PostgreSQL and Redis, Secrets Manager references and operational logging.
 
@@ -56,3 +56,26 @@ Internal connections use paired outbound and inbound security group references. 
 The ECS execution role can read one secret for startup injection. The task role has no permissions assigned. Trust assumes ECS and the secret share an AWS account and region in the commercial partition. Tests use fictional identifiers and never read secret values.
 
 This design still needs outbound connectivity for startup and model calls, plus permissions for image pulls and logging as appropriate. Customer-managed encryption keys would require scoped KMS permissions. The tests check Terraform plans only.
+
+## HTTPS entry point
+
+The internet-facing Application Load Balancer accepts HTTPS on port 443 from the client range allowed by the security module. TLS 1.2 and 1.3 terminate at the listener. There is no port 80 listener. The idle timeout allows 180 seconds between data transfers for long model requests.
+
+```mermaid
+flowchart LR
+  Client[Approved client] -->|HTTPS 443| ALB[Application Load Balancer]
+  ALB -->|HTTP 4000| Tasks[Private LiteLLM task IPs]
+```
+
+### Module connections
+
+| Input | Intended source |
+| --- | --- |
+| vpc_id | module.network.vpc_id |
+| edge_subnet_ids | module.network.subnet_ids.edge |
+| security_group_id | module.security.group_ids.alb |
+| certificate_arn | An issued ACM certificate in the load balancer region |
+
+Use the target_group_arn output when registering the ECS service. The listener must exist before registration. The module also returns dns_name and listener_arn.
+
+The mock plans verify the listener, forwarding rule and IP target group. They reject duplicate subnet IDs and malformed certificate ARNs. They cannot verify actual zone placement, certificate issuance, domain coverage or live health responses. The chosen LiteLLM image must return HTTP 200 on /health/readiness without credentials for the ALB probe. Review whether to restrict client access to health endpoints before deployment.
